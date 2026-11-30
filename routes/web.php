@@ -62,6 +62,8 @@ Route::middleware('auth')->group(function () {
         ->name('ingredients.import.commit');
     Route::get('/ingredients/export', IngredientExportController::class)
         ->name('ingredients.export');
+    Route::patch('/ingredients/{ingredient}/activate', [IngredientController::class, 'activate'])
+        ->name('ingredients.activate');
     Route::resource('ingredients', IngredientController::class);
 
     // Resep

@@ -67,17 +67,22 @@ class IngredientController extends Controller
         $validated = $request->validate([
             'search' => ['nullable', 'string', 'max:255'],
             'category' => ['nullable', 'string', 'max:255'],
+            'status' => ['nullable', 'in:active,inactive'],
             'stock_status' => ['nullable', 'in:empty,low,safe'],
         ]);
 
         $query = Ingredient::query();
 
         if (($validated['search'] ?? '') !== '') {
-            $query->where('name', 'like', '%' . $validated['search'] . '%');
+            $query->where('name', 'like', '%'.$validated['search'].'%');
         }
 
         if (($validated['category'] ?? '') !== '') {
             $query->where('category', $validated['category']);
+        }
+
+        if (($validated['status'] ?? '') !== '') {
+            $query->where('is_active', $validated['status'] === 'active');
         }
 
         match ($validated['stock_status'] ?? null) {
@@ -104,6 +109,7 @@ class IngredientController extends Controller
             'categories' => $categories,
             'search' => $validated['search'] ?? '',
             'category' => $validated['category'] ?? '',
+            'status' => $validated['status'] ?? '',
             'stockStatus' => $validated['stock_status'] ?? '',
         ]);
     }
@@ -159,7 +165,7 @@ class IngredientController extends Controller
     public function update(Request $request, Ingredient $ingredient)
     {
         $validated = $request->validate([
-            'code' => 'required|string|max:50|unique:ingredients,code,' . $ingredient->id,
+            'code' => 'required|string|max:50|unique:ingredients,code,'.$ingredient->id,
             'name' => 'required|string|max:255',
             'category' => 'nullable|string|max:255',
             'unit' => 'required|string|max:30',
@@ -194,5 +200,22 @@ class IngredientController extends Controller
         return redirect()
             ->route('ingredients.index')
             ->with('success', 'Bahan baku berhasil dinonaktifkan.');
+    }
+
+    public function activate(Ingredient $ingredient)
+    {
+        if ($ingredient->is_active) {
+            return redirect()
+                ->route('ingredients.index')
+                ->with('success', 'Bahan baku sudah aktif.');
+        }
+
+        $ingredient->update([
+            'is_active' => true,
+        ]);
+
+        return redirect()
+            ->route('ingredients.index')
+            ->with('success', 'Bahan baku berhasil diaktifkan kembali.');
     }
 }

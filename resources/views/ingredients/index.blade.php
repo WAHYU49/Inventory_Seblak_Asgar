@@ -64,6 +64,14 @@
         </select>
     </div>
     <div>
+        <label for="ingredient-status">Status Bahan Baku</label><br>
+        <select id="ingredient-status" name="status">
+            <option value="">Semua</option>
+            <option value="active" {{ $status === 'active' ? 'selected' : '' }}>Aktif</option>
+            <option value="inactive" {{ $status === 'inactive' ? 'selected' : '' }}>Nonaktif</option>
+        </select>
+    </div>
+    <div>
         <label for="stock-status">Status Stok</label><br>
         <select id="stock-status" name="stock_status">
             <option value="">Semua Status</option>
@@ -139,6 +147,12 @@
                                 @csrf
                                 @method('DELETE')
                                 <button type="submit" class="btn btn-danger">Nonaktifkan</button>
+                            </form>
+                        @else
+                            <form action="{{ route('ingredients.activate', $ingredient->id) }}" method="POST">
+                                @csrf
+                                @method('PATCH')
+                                <button type="submit" class="btn btn-primary">Aktifkan Kembali</button>
                             </form>
                         @endif
                     </div>
