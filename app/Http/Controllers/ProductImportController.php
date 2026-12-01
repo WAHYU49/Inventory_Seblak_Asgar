@@ -14,8 +14,12 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Maatwebsite\Excel\Exceptions\NoTypeDetectedException;
+use Maatwebsite\Excel\Exceptions\SheetNotFoundException;
 use Maatwebsite\Excel\Facades\Excel;
-use PhpOffice\PhpSpreadsheet\Reader\Exception as SpreadsheetReaderException;
+use PhpOffice\PhpSpreadsheet\Exception as PhpSpreadsheetException;
+use PhpOffice\PhpSpreadsheet\IOFactory;
+use PhpOffice\PhpSpreadsheet\Reader\Xls;
+use PhpOffice\PhpSpreadsheet\Reader\Xlsx;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class ProductImportController extends Controller
@@ -41,10 +45,39 @@ class ProductImportController extends Controller
         ]);
 
         $import = new ProductMasterImport;
+        $filePath = $validated['file']->getRealPath();
+
+        try {
+            $reader = IOFactory::createReaderForFile($filePath);
+            if (! ($reader instanceof Xls) && ! ($reader instanceof Xlsx)) {
+                return back()->withErrors([
+                    'file' => 'File Excel tidak dapat dibaca. Periksa kembali format dan isi file.',
+                ]);
+            }
+
+            $sheetNames = $reader->listWorksheetNames($filePath);
+        } catch (NoTypeDetectedException|PhpSpreadsheetException) {
+            return back()->withErrors([
+                'file' => 'File Excel tidak dapat dibaca. Periksa kembali format dan isi file.',
+            ]);
+        }
+
+        $missingSheets = array_diff(['PRODUK', 'RESEP MENU'], $sheetNames);
+        if ($missingSheets !== []) {
+            return back()->withErrors([
+                'file' => 'Workbook tidak memiliki sheet wajib: '
+                    .implode(', ', $missingSheets)
+                    .'. Nama sheet harus persis PRODUK dan RESEP MENU.',
+            ]);
+        }
 
         try {
             Excel::import($import, $validated['file']);
-        } catch (NoTypeDetectedException|SpreadsheetReaderException) {
+        } catch (SheetNotFoundException) {
+            return back()->withErrors([
+                'file' => 'Sheet Excel tidak sesuai. Pastikan workbook memiliki sheet PRODUK dan RESEP MENU.',
+            ]);
+        } catch (NoTypeDetectedException|PhpSpreadsheetException) {
             return back()->withErrors([
                 'file' => 'File Excel tidak dapat dibaca. Periksa kembali format dan isi file.',
             ]);

@@ -343,6 +343,48 @@ class ProductImportTest extends TestCase
         $this->assertDatabaseCount('categories', 0);
     }
 
+    public function test_missing_product_sheet_is_rejected_before_import(): void
+    {
+        $this->assertWorkbookSheetError(
+            ['RESEP MENU' => [['Produk', 'Bahan Baku', 'Jumlah', 'Satuan']]],
+            'PRODUK'
+        );
+    }
+
+    public function test_missing_recipe_sheet_is_rejected_before_import(): void
+    {
+        $this->assertWorkbookSheetError(
+            ['PRODUK' => [['Produk', 'Kategori']]],
+            'RESEP MENU'
+        );
+    }
+
+    public function test_incorrect_sheet_name_is_rejected_before_import(): void
+    {
+        $this->assertWorkbookSheetError(
+            [
+                'produk' => [['Produk', 'Kategori']],
+                'RESEP MENU' => [['Produk', 'Bahan Baku', 'Jumlah', 'Satuan']],
+            ],
+            'PRODUK'
+        );
+    }
+
+    public function test_non_excel_content_is_rejected_without_database_changes(): void
+    {
+        $this->actingAs(User::factory()->create())
+            ->post(route('products.import.preview'), [
+                'file' => UploadedFile::fake()->createWithContent('products.xlsx', 'not an Excel workbook'),
+            ])
+            ->assertRedirect()
+            ->assertSessionHasErrors('file');
+
+        $this->assertDatabaseCount('products', 0);
+        $this->assertDatabaseCount('categories', 0);
+        $this->assertDatabaseCount('recipes', 0);
+        $this->assertDatabaseCount('recipe_details', 0);
+    }
+
     public function test_product_import_page_and_template_are_available(): void
     {
         $this->actingAs(User::factory()->create())
@@ -372,7 +414,26 @@ class ProductImportTest extends TestCase
             ['Produk', 'Bahan Baku', 'Jumlah', 'Satuan'],
             $spreadsheet->getSheetByName('RESEP MENU')->rangeToArray('A1:D1')[0]
         );
-        $spreadsheet->disconnectWorksheets();
+
+        $spreadsheet->getSheetByName('PRODUK')
+            ->fromArray([['Produk Template', 'Kategori Template']], null, 'A2');
+        $path = tempnam(sys_get_temp_dir(), 'product-template-');
+        try {
+            IOFactory::createWriter($spreadsheet, 'Xlsx')->save($path);
+            $content = file_get_contents($path);
+        } finally {
+            unlink($path);
+            $spreadsheet->disconnectWorksheets();
+        }
+
+        $this->post(route('products.import.preview'), [
+            'file' => UploadedFile::fake()->createWithContent('template.xlsx', $content),
+        ])
+            ->assertOk()
+            ->assertSee('Produk Template')
+            ->assertSee('Data yang akan diimport: 1');
+        $this->assertDatabaseCount('products', 0);
+        $this->assertDatabaseCount('categories', 0);
     }
 
     public function test_import_creates_recipes_for_new_and_existing_products_without_changing_stock(): void
@@ -585,13 +646,23 @@ class ProductImportTest extends TestCase
         array $productRows,
         array $recipeRows = [['Produk', 'Bahan Baku', 'Jumlah', 'Satuan']]
     ): UploadedFile {
+        return $this->makeWorkbookWithSheets([
+            'PRODUK' => $productRows,
+            'RESEP MENU' => $recipeRows,
+        ]);
+    }
+
+    private function makeWorkbookWithSheets(array $sheets): UploadedFile
+    {
         $spreadsheet = new Spreadsheet;
-        $productSheet = $spreadsheet->getActiveSheet();
-        $productSheet->setTitle('PRODUK');
-        $productSheet->fromArray($productRows, null, 'A1');
-        $recipeSheet = $spreadsheet->createSheet();
-        $recipeSheet->setTitle('RESEP MENU');
-        $recipeSheet->fromArray($recipeRows, null, 'A1');
+        foreach ($sheets as $index => $sheetData) {
+            $sheet = $index === array_key_first($sheets)
+                ? $spreadsheet->getActiveSheet()
+                : $spreadsheet->createSheet();
+            $sheet->setTitle($index);
+            $sheet->fromArray($sheetData, null, 'A1');
+        }
+
         $path = tempnam(sys_get_temp_dir(), 'product-master-');
 
         try {
@@ -603,5 +674,23 @@ class ProductImportTest extends TestCase
         }
 
         return UploadedFile::fake()->createWithContent('products.xlsx', $content);
+    }
+
+    private function assertWorkbookSheetError(array $sheets, string $missingSheet): void
+    {
+        $this->actingAs(User::factory()->create())
+            ->post(route('products.import.preview'), [
+                'file' => $this->makeWorkbookWithSheets($sheets),
+            ])
+            ->assertRedirect()
+            ->assertSessionHasErrors([
+                'file' => 'Workbook tidak memiliki sheet wajib: '.$missingSheet
+                    .'. Nama sheet harus persis PRODUK dan RESEP MENU.',
+            ]);
+
+        $this->assertDatabaseCount('products', 0);
+        $this->assertDatabaseCount('categories', 0);
+        $this->assertDatabaseCount('recipes', 0);
+        $this->assertDatabaseCount('recipe_details', 0);
     }
 }
