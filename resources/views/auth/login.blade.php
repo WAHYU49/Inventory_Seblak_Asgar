@@ -18,7 +18,17 @@
             display: flex;
             align-items: center;
             justify-content: center;
-            background: #f3f6f2;
+            background:
+                linear-gradient(
+                    rgba(0, 0, 0, 0.40),
+                    rgba(0, 0, 0, 0.40)
+                ),
+                url("{{ asset('images/login-background.jpg') }}");
+
+            background-size: cover;
+            background-position: center;
+            background-repeat: no-repeat;
+            background-attachment: fixed;
             padding: 20px;
         }
 
@@ -37,17 +47,18 @@
         }
 
         .login-logo {
-            width: 65px;
-            height: 65px;
+            width: 110px;
+            height: 110px;
             margin: 0 auto 18px;
             display: flex;
             align-items: center;
             justify-content: center;
-            background: #14532d;
-            color: white;
-            border-radius: 15px;
-            font-size: 28px;
-            font-weight: bold;
+        }
+
+        .login-logo img {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
         }
 
         .login-header h2 {
@@ -138,6 +149,17 @@
             color: #999;
             font-size: 12px;
         }
+
+        @media (max-width: 768px) {
+            body {
+                background-attachment: scroll;
+                padding: 15px;
+            }
+
+            .login-container {
+                padding: 30px 24px;
+            }
+        }
     </style>
 </head>
 
@@ -146,7 +168,12 @@
 <div class="login-container">
 
     <div class="login-header">
-        <div class="login-logo">SA</div>
+        <div class="login-logo">
+            <img
+                src="{{ asset('images/Logo Seblak Asgar 2.png') }}"
+                alt="Logo Seblak Asgar"
+            >
+        </div>
 
         <h2>Seblak Asgar</h2>
         <p>Silakan login untuk mengakses sistem inventori</p>
